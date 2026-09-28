@@ -8,11 +8,18 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
   Typography,
 } from "@mui/material";
+import DownloadIcon from "@mui/icons-material/Download";
+import QueryStatsIcon from "@mui/icons-material/QueryStats";
+import AccessTimeIcon from "@mui/icons-material/AccessTime";
+import FolderIcon from "@mui/icons-material/Folder";
+import EventNoteIcon from "@mui/icons-material/EventNote";
+import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import { ApiError } from "@/lib/api/client";
 import { getReport } from "@/lib/api/reports";
 import { getTeams } from "@/lib/api/teams";
@@ -20,7 +27,12 @@ import { getProjectsWithTasks } from "@/lib/api/projects";
 import { getCurrentUser } from "@/lib/auth/currentUser";
 import { addDays, mondayOf } from "@/lib/dates";
 import type { ReportResponse } from "@/lib/api/types";
+import PageHeader from "@/components/PageHeader";
+import MetricCard from "@/components/MetricCard";
+import EmptyState from "@/components/EmptyState";
 import SimpleBarChart from "./SimpleBarChart";
+import LineChartView from "./LineChartView";
+import DonutChart from "./DonutChart";
 
 interface ReportsPageProps {
   searchParams: Promise<{
@@ -59,11 +71,12 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   if (projectId) exportQuery.set("projectId", String(projectId));
   if (weekState) exportQuery.set("weekState", weekState);
 
+  const avgHoursPerWeek =
+    report && report.byWeek.length > 0 ? (report.totalHours / report.byWeek.length).toFixed(1) : "0";
+
   return (
     <Stack spacing={3}>
-      <Typography variant="h4" component="h1">
-        Reports
-      </Typography>
+      <PageHeader title="Effort Analytics" description="Understand where your team's time is going." />
 
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Box component="form" method="GET">
@@ -110,40 +123,89 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
             <Button type="submit" variant="contained">
               Apply
             </Button>
+            <Box sx={{ flexGrow: 1 }} />
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<DownloadIcon />}
+              href={`/api/reports/export?format=xlsx&${exportQuery.toString()}`}
+            >
+              Excel
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<DownloadIcon />}
+              href={`/api/reports/export?format=pdf&${exportQuery.toString()}`}
+            >
+              PDF
+            </Button>
           </Stack>
         </Box>
       </Paper>
 
       {loadError && <Alert severity="error">{loadError}</Alert>}
 
-      {report && (
-        <>
-          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-            <Typography variant="h5">Total: {report.totalHours} h</Typography>
-            <Stack direction="row" spacing={1}>
-              <Button href={`/api/reports/export?format=xlsx&${exportQuery.toString()}`}>Export Excel</Button>
-              <Button href={`/api/reports/export?format=pdf&${exportQuery.toString()}`}>Export PDF</Button>
+      {report && report.totalHours === 0 && report.byProject.length === 0 ? (
+        <EmptyState
+          title="No data for this period"
+          description="Try widening the date range or clearing a filter."
+          icon={<QueryStatsIcon />}
+        />
+      ) : (
+        report && (
+          <>
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 2 }}>
+              <MetricCard label="Total hours" value={`${report.totalHours}h`} icon={<AccessTimeIcon />} />
+              <MetricCard label="Projects" value={report.byProject.length} icon={<FolderIcon />} />
+              <MetricCard label="Weeks tracked" value={report.byWeek.length} icon={<EventNoteIcon />} />
+              <MetricCard label="Avg hours / week" value={`${avgHoursPerWeek}h`} icon={<TrendingUpIcon />} />
             </Stack>
-          </Stack>
 
-          <ReportSection
-            title="By project"
-            columnLabel="Project"
-            rows={report.byProject.map((p) => ({ label: p.projectName, hours: p.totalHours }))}
-          />
-          <ReportSection
-            title="By week"
-            columnLabel="Week starting"
-            rows={report.byWeek.map((w) => ({ label: w.weekStart, hours: w.totalHours }))}
-          />
-          {report.byPerson.length > 1 && (
             <ReportSection
-              title="By person"
-              columnLabel="Person"
-              rows={report.byPerson.map((p) => ({ label: p.fullName, hours: p.totalHours }))}
+              title="Hours by project"
+              columnLabel="Project"
+              rows={report.byProject.map((p) => ({ label: p.projectName, hours: p.totalHours }))}
+              total={report.totalHours}
             />
-          )}
-        </>
+
+            {report.byProject.length > 0 && report.byProject.length <= 6 && (
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Typography variant="h6" gutterBottom>
+                  Effort distribution
+                </Typography>
+                <DonutChart data={report.byProject.map((p) => ({ label: p.projectName, hours: p.totalHours }))} />
+              </Paper>
+            )}
+
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography variant="h6" gutterBottom>
+                Hours by week
+              </Typography>
+              {report.byWeek.length === 0 ? (
+                <EmptyState compact title="No data for this period" />
+              ) : (
+                <Stack spacing={2}>
+                  <LineChartView data={report.byWeek.map((w) => ({ label: w.weekStart, hours: w.totalHours }))} />
+                  <PercentTable
+                    columnLabel="Week starting"
+                    rows={report.byWeek.map((w) => ({ label: w.weekStart, hours: w.totalHours }))}
+                    total={report.totalHours}
+                  />
+                </Stack>
+              )}
+            </Paper>
+
+            {report.byPerson.length > 1 && (
+              <ReportSection
+                title="Hours by person"
+                columnLabel="Person"
+                rows={report.byPerson.map((p) => ({ label: p.fullName, hours: p.totalHours }))}
+                total={report.totalHours}
+              />
+            )}
+          </>
+        )
       )}
     </Stack>
   );
@@ -153,10 +215,12 @@ function ReportSection({
   title,
   columnLabel,
   rows,
+  total,
 }: {
   title: string;
   columnLabel: string;
   rows: { label: string; hours: number }[];
+  total: number;
 }) {
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -164,30 +228,46 @@ function ReportSection({
         {title}
       </Typography>
       {rows.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No data for this period.
-        </Typography>
+        <EmptyState compact title="No data for this period" />
       ) : (
         <Stack spacing={2}>
           <SimpleBarChart data={rows} />
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>{columnLabel}</TableCell>
-                <TableCell align="right">Hours</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.label}>
-                  <TableCell>{r.label}</TableCell>
-                  <TableCell align="right">{r.hours}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <PercentTable columnLabel={columnLabel} rows={rows} total={total} />
         </Stack>
       )}
     </Paper>
+  );
+}
+
+function PercentTable({
+  columnLabel,
+  rows,
+  total,
+}: {
+  columnLabel: string;
+  rows: { label: string; hours: number }[];
+  total: number;
+}) {
+  return (
+    <TableContainer>
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>{columnLabel}</TableCell>
+            <TableCell align="right">Hours</TableCell>
+            <TableCell align="right">% of total</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.label} hover>
+              <TableCell>{r.label}</TableCell>
+              <TableCell align="right">{r.hours}</TableCell>
+              <TableCell align="right">{total > 0 ? `${((r.hours / total) * 100).toFixed(1)}%` : "-"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }

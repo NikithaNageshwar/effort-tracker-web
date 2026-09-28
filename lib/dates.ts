@@ -28,6 +28,31 @@ export function formatWeekLabel(weekStart: string, weekEnd: string): string {
   return `${fmt(start)} - ${fmt(end)}`;
 }
 
+// For real timestamps (submittedAt), not the bare LocalDates above. Falls
+// back to a locale datetime string once it's more than a week old, where
+// "N days ago" stops being useful context.
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 60 * 60 * 24 * 365],
+  ["month", 60 * 60 * 24 * 30],
+  ["week", 60 * 60 * 24 * 7],
+  ["day", 60 * 60 * 24],
+  ["hour", 60 * 60],
+  ["minute", 60],
+];
+
+export function formatRelativeTime(isoDateTime: string): string {
+  const then = new Date(isoDateTime).getTime();
+  const seconds = Math.round((then - Date.now()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+  for (const [unit, secondsInUnit] of RELATIVE_UNITS) {
+    if (Math.abs(seconds) >= secondsInUnit) {
+      return rtf.format(Math.round(seconds / secondsInUnit), unit);
+    }
+  }
+  return rtf.format(seconds, "second");
+}
+
 function toIsoDate(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");

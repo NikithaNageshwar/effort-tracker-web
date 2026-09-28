@@ -1,9 +1,12 @@
-import { Alert, Button, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { notFound } from "next/navigation";
 import { getTeam } from "@/lib/api/teams";
 import { getPersonWeekView } from "@/lib/api/timesheet";
 import { formatDayLabel, formatWeekLabel, mondayOf } from "@/lib/dates";
-import type { WeekState } from "@/lib/api/types";
+import PageHeader from "@/components/PageHeader";
+import StatusBanner from "@/components/StatusBanner";
+import EmptyState from "@/components/EmptyState";
 import ReviewActions from "./ReviewActions";
 
 interface ReviewPageProps {
@@ -25,58 +28,56 @@ export default async function ReviewPage({ params, searchParams }: ReviewPagePro
     notFound();
   }
 
-  const banner = stateBanner(week.state);
-
   return (
     <Stack spacing={3}>
-      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-        <Typography variant="h4" component="h1">
-          {member.fullName}&apos;s week
-        </Typography>
-        <Button href="/team">Back to team</Button>
-      </Stack>
+      <PageHeader
+        title={`${member.fullName}'s week`}
+        description={formatWeekLabel(week.weekStart, week.weekEnd)}
+        actions={
+          <Button href="/team" startIcon={<ArrowBackIcon />}>
+            Back to team
+          </Button>
+        }
+      />
 
-      <Typography color="text.secondary">{formatWeekLabel(week.weekStart, week.weekEnd)}</Typography>
-
-      <Alert severity={banner.severity}>
-        {banner.text}
-        {week.comment && ` - "${week.comment}"`}
-      </Alert>
+      <StatusBanner state={week.state} comment={week.comment} context="review" />
 
       {week.days.map((day) => (
         <Paper key={day.date} variant="outlined" sx={{ p: 2 }}>
           <Stack direction="row" sx={{ justifyContent: "space-between", mb: 1 }}>
-            <Typography variant="subtitle1">{formatDayLabel(day.date)}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              {formatDayLabel(day.date)}
+            </Typography>
             <Typography variant="subtitle1">{day.totalHours} h</Typography>
           </Stack>
 
           {day.entries.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              No entries
-            </Typography>
+            <EmptyState compact title="No entries" />
           ) : (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Project</TableCell>
-                  <TableCell>Task</TableCell>
-                  <TableCell>Hours</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell>State</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {day.entries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell>{entry.projectName}</TableCell>
-                    <TableCell>{entry.taskName}</TableCell>
-                    <TableCell>{entry.hours}</TableCell>
-                    <TableCell>{entry.description}</TableCell>
-                    <TableCell>{entry.workState === "FINISHED" ? "Finished" : "In progress"}</TableCell>
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Project</TableCell>
+                    <TableCell>Task</TableCell>
+                    <TableCell>Hours</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell>State</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {day.entries.map((entry) => (
+                    <TableRow key={entry.id} hover>
+                      <TableCell>{entry.projectName}</TableCell>
+                      <TableCell>{entry.taskName}</TableCell>
+                      <TableCell>{entry.hours}</TableCell>
+                      <TableCell>{entry.description}</TableCell>
+                      <TableCell>{entry.workState === "FINISHED" ? "Finished" : "In progress"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
         </Paper>
       ))}
@@ -89,17 +90,4 @@ export default async function ReviewPage({ params, searchParams }: ReviewPagePro
       </Paper>
     </Stack>
   );
-}
-
-function stateBanner(state: WeekState): { severity: "info" | "warning" | "success" | "error"; text: string } {
-  switch (state) {
-    case "OPEN":
-      return { severity: "info", text: "Not yet submitted." };
-    case "SUBMITTED":
-      return { severity: "warning", text: "Waiting for your decision." };
-    case "SENT_BACK":
-      return { severity: "error", text: "Sent back for correction." };
-    case "AGREED":
-      return { severity: "success", text: "Agreed - closed." };
-  }
 }

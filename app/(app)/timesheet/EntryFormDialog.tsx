@@ -30,6 +30,8 @@ export default function EntryFormDialog({ projects, defaultDate, entry }: EntryF
   const isEdit = Boolean(entry);
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState(String(entry?.projectId ?? projects[0]?.id ?? ""));
+  const [taskId, setTaskId] = useState(String(entry?.taskId ?? ""));
+  const [workState, setWorkState] = useState(entry?.workState ?? "IN_PROGRESS");
   const [state, formAction, isPending] = useActionState(
     isEdit ? updateTimeEntry : createTimeEntry,
     initialActionState,
@@ -106,7 +108,8 @@ export default function EntryFormDialog({ projects, defaultDate, entry }: EntryF
                 label="Task"
                 required
                 fullWidth
-                defaultValue={entry?.taskId ?? ""}
+                value={taskId}
+                onChange={(e) => setTaskId(e.target.value)}
                 disabled={tasksForProject.length === 0}
                 error={Boolean(state.fieldErrors?.taskId)}
                 helperText={state.fieldErrors?.taskId?.[0] ?? (tasksForProject.length === 0 ? "This project has no tasks yet" : "")}
@@ -148,7 +151,8 @@ export default function EntryFormDialog({ projects, defaultDate, entry }: EntryF
                 label="State"
                 required
                 fullWidth
-                defaultValue={entry?.workState ?? "IN_PROGRESS"}
+                value={workState}
+                onChange={(e) => setWorkState(e.target.value as "IN_PROGRESS" | "FINISHED")}
                 error={Boolean(state.fieldErrors?.workState)}
                 helperText={state.fieldErrors?.workState?.[0]}
               >

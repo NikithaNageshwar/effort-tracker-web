@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inter } from "./fonts";
 import ThemeRegistry from "./ThemeRegistry";
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="en" className={inter.className}>
       <body>
         <ThemeRegistry>{children}</ThemeRegistry>
       </body>

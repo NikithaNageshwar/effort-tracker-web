@@ -1,11 +1,15 @@
-import { Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Alert, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
+import EventBusyIcon from "@mui/icons-material/EventBusy";
 import { getWeekView } from "@/lib/api/timesheet";
 import { getProjectsWithTasks } from "@/lib/api/projects";
-import { addDays, formatDayLabel, formatWeekLabel, mondayOf } from "@/lib/dates";
+import { formatDayLabel, mondayOf } from "@/lib/dates";
+import PageHeader from "@/components/PageHeader";
+import WeekNavHeader from "@/components/WeekNavHeader";
+import StatusBanner from "@/components/StatusBanner";
+import EmptyState from "@/components/EmptyState";
 import EntryFormDialog from "./EntryFormDialog";
 import EntryRowActions from "./EntryRowActions";
 import SubmitWeekButton from "./SubmitWeekButton";
-import type { WeekState } from "@/lib/api/types";
 
 interface TimesheetPageProps {
   searchParams: Promise<{ weekStart?: string }>;
@@ -18,28 +22,16 @@ export default async function TimesheetPage({ searchParams }: TimesheetPageProps
   const [week, projects] = await Promise.all([getWeekView(weekStart), getProjectsWithTasks()]);
 
   const editable = week.state === "OPEN" || week.state === "SENT_BACK";
-  const banner = stateBanner(week.state);
 
   return (
     <Stack spacing={3}>
-      <Stack
-        direction="row"
-        sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}
-      >
-        <Typography variant="h4" component="h1">
-          Timesheet
-        </Typography>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <Button href={`/timesheet?weekStart=${addDays(weekStart, -7)}`}>Previous week</Button>
-          <Chip label={formatWeekLabel(week.weekStart, week.weekEnd)} />
-          <Button href={`/timesheet?weekStart=${addDays(weekStart, 7)}`}>Next week</Button>
-        </Stack>
-      </Stack>
+      <PageHeader
+        title="Timesheet"
+        description="Record time against projects and tasks, day by day."
+        actions={<WeekNavHeader weekStart={week.weekStart} weekEnd={week.weekEnd} basePath="/timesheet" />}
+      />
 
-      <Alert severity={banner.severity}>
-        {banner.text}
-        {week.comment && ` - "${week.comment}"`}
-      </Alert>
+      <StatusBanner state={week.state} comment={week.comment} context="self" />
 
       {projects.length === 0 ? (
         <Alert severity="warning">No active projects yet - ask an admin to create one before recording time.</Alert>
@@ -50,43 +42,45 @@ export default async function TimesheetPage({ searchParams }: TimesheetPageProps
       {week.days.map((day) => (
         <Paper key={day.date} variant="outlined" sx={{ p: 2 }}>
           <Stack direction="row" sx={{ justifyContent: "space-between", mb: 1 }}>
-            <Typography variant="subtitle1">{formatDayLabel(day.date)}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              {formatDayLabel(day.date)}
+            </Typography>
             <Typography variant="subtitle1">{day.totalHours} h</Typography>
           </Stack>
 
           {day.entries.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              No entries
-            </Typography>
+            <EmptyState compact title="No entries" description="Nothing recorded for this day yet." icon={<EventBusyIcon />} />
           ) : (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Project</TableCell>
-                  <TableCell>Task</TableCell>
-                  <TableCell>Hours</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell>State</TableCell>
-                  {editable && <TableCell align="right">Actions</TableCell>}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {day.entries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell>{entry.projectName}</TableCell>
-                    <TableCell>{entry.taskName}</TableCell>
-                    <TableCell>{entry.hours}</TableCell>
-                    <TableCell>{entry.description}</TableCell>
-                    <TableCell>{entry.workState === "FINISHED" ? "Finished" : "In progress"}</TableCell>
-                    {editable && (
-                      <TableCell align="right">
-                        <EntryRowActions entry={entry} projects={projects} editable={editable} />
-                      </TableCell>
-                    )}
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Project</TableCell>
+                    <TableCell>Task</TableCell>
+                    <TableCell>Hours</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell>State</TableCell>
+                    {editable && <TableCell align="right">Actions</TableCell>}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {day.entries.map((entry) => (
+                    <TableRow key={entry.id} hover>
+                      <TableCell>{entry.projectName}</TableCell>
+                      <TableCell>{entry.taskName}</TableCell>
+                      <TableCell>{entry.hours}</TableCell>
+                      <TableCell>{entry.description}</TableCell>
+                      <TableCell>{entry.workState === "FINISHED" ? "Finished" : "In progress"}</TableCell>
+                      {editable && (
+                        <TableCell align="right">
+                          <EntryRowActions entry={entry} projects={projects} editable={editable} />
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
         </Paper>
       ))}
@@ -99,17 +93,4 @@ export default async function TimesheetPage({ searchParams }: TimesheetPageProps
       </Paper>
     </Stack>
   );
-}
-
-function stateBanner(state: WeekState): { severity: "info" | "warning" | "success" | "error"; text: string } {
-  switch (state) {
-    case "OPEN":
-      return { severity: "info", text: "This week is open - add, edit, or remove entries freely." };
-    case "SUBMITTED":
-      return { severity: "warning", text: "Submitted - waiting for your manager to review it." };
-    case "SENT_BACK":
-      return { severity: "error", text: "Sent back for correction." };
-    case "AGREED":
-      return { severity: "success", text: "Agreed - this week is closed and can no longer be changed." };
-  }
 }

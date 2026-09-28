@@ -1,8 +1,13 @@
-import { Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from "@mui/material";
+import GroupsIcon from "@mui/icons-material/Groups";
+import PersonOffIcon from "@mui/icons-material/PersonOff";
 import { getTeams, getTeamWeekStatus } from "@/lib/api/teams";
 import { getCurrentUser } from "@/lib/auth/currentUser";
-import { addDays, formatWeekLabel, mondayOf } from "@/lib/dates";
-import type { WeekState } from "@/lib/api/types";
+import { addDays, formatRelativeTime, mondayOf } from "@/lib/dates";
+import PageHeader from "@/components/PageHeader";
+import WeekNavHeader from "@/components/WeekNavHeader";
+import WeekStateChip from "@/components/WeekStateChip";
+import EmptyState from "@/components/EmptyState";
 
 interface TeamPageProps {
   searchParams: Promise<{ weekStart?: string }>;
@@ -11,6 +16,7 @@ interface TeamPageProps {
 export default async function TeamPage({ searchParams }: TeamPageProps) {
   const params = await searchParams;
   const weekStart = params.weekStart ?? mondayOf(new Date());
+  const weekEnd = addDays(weekStart, 6);
 
   const [user, allTeams] = await Promise.all([getCurrentUser(), getTeams()]);
   const managedTeams = allTeams.filter((t) => t.managerPersonId === user?.personId);
@@ -18,10 +24,12 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   if (managedTeams.length === 0) {
     return (
       <Stack spacing={3}>
-        <Typography variant="h4" component="h1">
-          Team
-        </Typography>
-        <Alert severity="info">You don&apos;t manage any team yet.</Alert>
+        <PageHeader title="Team" />
+        <EmptyState
+          title="You don't manage any team yet"
+          description="Once you're assigned as a team's manager, its members and their weekly status will show up here."
+          icon={<GroupsIcon />}
+        />
       </Stack>
     );
   }
@@ -35,16 +43,11 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
 
   return (
     <Stack spacing={3}>
-      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-        <Typography variant="h4" component="h1">
-          Team
-        </Typography>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <Button href={`/team?weekStart=${addDays(weekStart, -7)}`}>Previous week</Button>
-          <Chip label={formatWeekLabel(weekStart, addDays(weekStart, 6))} />
-          <Button href={`/team?weekStart=${addDays(weekStart, 7)}`}>Next week</Button>
-        </Stack>
-      </Stack>
+      <PageHeader
+        title="Team"
+        description="Review your team's submitted hours and week status."
+        actions={<WeekNavHeader weekStart={weekStart} weekEnd={weekEnd} basePath="/team" />}
+      />
 
       {teamsWithStatus.map(({ team, statuses }) => (
         <Paper key={team.id} variant="outlined" sx={{ p: 2 }}>
@@ -53,53 +56,47 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
           </Typography>
 
           {statuses.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              No members on this team yet.
-            </Typography>
+            <EmptyState compact title="No members on this team yet" icon={<PersonOffIcon />} />
           ) : (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Member</TableCell>
-                  <TableCell>State</TableCell>
-                  <TableCell>Submitted</TableCell>
-                  <TableCell align="right">Action</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {statuses.map((s) => (
-                  <TableRow key={s.personId}>
-                    <TableCell>{s.fullName}</TableCell>
-                    <TableCell>
-                      <StateChip state={s.state} />
-                    </TableCell>
-                    <TableCell>{s.submittedAt ? new Date(s.submittedAt).toLocaleString() : "-"}</TableCell>
-                    <TableCell align="right">
-                      <Button
-                        size="small"
-                        href={`/team/${team.id}/${s.personId}?weekStart=${weekStart}`}
-                      >
-                        Review
-                      </Button>
-                    </TableCell>
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Member</TableCell>
+                    <TableCell>State</TableCell>
+                    <TableCell>Submitted</TableCell>
+                    <TableCell align="right">Action</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {statuses.map((s) => (
+                    <TableRow key={s.personId} hover>
+                      <TableCell>{s.fullName}</TableCell>
+                      <TableCell>
+                        <WeekStateChip state={s.state} />
+                      </TableCell>
+                      <TableCell>
+                        {s.submittedAt ? (
+                          <Tooltip title={new Date(s.submittedAt).toLocaleString()}>
+                            <span>{formatRelativeTime(s.submittedAt)}</span>
+                          </Tooltip>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
+                      <TableCell align="right">
+                        <Button size="small" href={`/team/${team.id}/${s.personId}?weekStart=${weekStart}`}>
+                          Review
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
         </Paper>
       ))}
     </Stack>
   );
-}
-
-function StateChip({ state }: { state: WeekState }) {
-  const map: Record<WeekState, { label: string; color: "default" | "warning" | "error" | "success" }> = {
-    OPEN: { label: "Open", color: "default" },
-    SUBMITTED: { label: "Submitted", color: "warning" },
-    SENT_BACK: { label: "Sent back", color: "error" },
-    AGREED: { label: "Agreed", color: "success" },
-  };
-  const { label, color } = map[state];
-  return <Chip size="small" label={label} color={color} />;
 }
